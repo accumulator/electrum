@@ -7,13 +7,12 @@ from electrum import constants
 from electrum.i18n import _
 from electrum.transaction import Transaction, PartialTransaction, PartialTxInput, Sighash
 from electrum.hw_wallet.keystore import Hardware_KeyStore
-from electrum.plugin import Device, runs_in_hwd_thread
+from electrum.plugin import Device, runs_in_hwd_thread, DeviceTransport
 
 from electrum.hw_wallet import HW_PluginBase
 from electrum.hw_wallet.plugin import is_any_tx_output_on_change_branch, trezor_validate_op_return_output_and_get_data
 
 if TYPE_CHECKING:
-    import usb1
     from .client import KeepKeyClient
     from electrum.plugin import DeviceInfo
     from electrum.wizard import NewWalletWizard
@@ -84,35 +83,19 @@ class KeepKeyPlugin(HW_PluginBase):
             self.ckd_public = keepkeylib.ckd_public
             self.types = keepkeylib.client.types
             self.DEVICE_IDS = keepkeylib.transport_webusb.DEVICE_IDS
-            self.device_manager().register_enumerate_func(self.enumerate)
+            self.device_manager().register_devices(keepkeylib.transport_webusb.DEVICE_IDS, plugin=self, transport=DeviceTransport.USB_VENDOR)
             self.libraries_available = True
         except ImportError:
             self.logger.debug("error importing keepkeylib", exc_info=True)
             self.libraries_available = False
 
     @runs_in_hwd_thread
-    def enumerate(self):
+    def webusb_transport(self, device: 'Device'):
+        # from the generic usb enumeration: construct the transport from the libusb device of that
+        # enumeration, as libusb cannot open a device by its path
         from .keepkeylib.keepkeylib.transport_webusb import WebUsbTransport
-        results = []
-        for dev in WebUsbTransport.enumerate():
-            path = self._dev_to_str(dev)
-            results.append(Device(path=path,
-                                  interface_number=-1,
-                                  id_=path,
-                                  product_key=(dev.getVendorID(), dev.getProductID()),
-                                  usage_page=0))
-        return results
-
-    @staticmethod
-    def _dev_to_str(dev: "usb1.USBDevice") -> str:
-        return ":".join(str(x) for x in ["%03i" % (dev.getBusNumber(),)] + dev.getPortNumberList())
-
-    @runs_in_hwd_thread
-    def webusb_transport(self, device):
-        from .keepkeylib.keepkeylib.transport_webusb import WebUsbTransport
-        for dev in WebUsbTransport.enumerate():
-            if device.path == self._dev_to_str(dev):
-                return WebUsbTransport(dev)
+        usb_device = self.device_manager().get_usb_device(device)
+        return WebUsbTransport(usb_device) if usb_device else None
 
     @runs_in_hwd_thread
     def _try_webusb(self, device):
