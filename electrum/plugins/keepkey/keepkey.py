@@ -13,6 +13,7 @@ from electrum.hw_wallet import HW_PluginBase
 from electrum.hw_wallet.plugin import is_any_tx_output_on_change_branch, trezor_validate_op_return_output_and_get_data
 
 if TYPE_CHECKING:
+    import usb1
     from .client import KeepKeyClient
     from electrum.plugin import DeviceInfo
     from electrum.wizard import NewWalletWizard
@@ -88,6 +89,13 @@ class KeepKeyPlugin(HW_PluginBase):
         except ImportError:
             self.logger.debug("error importing keepkeylib", exc_info=True)
             self.libraries_available = False
+
+    def create_device_from_usb_enumeration(self, dev: 'usb1.USBDevice', *, product_key) -> Optional['Device']:
+        device = super().create_device_from_usb_enumeration(dev, product_key=product_key)
+        # keepkeylib's WebUsbTransport always claims interface 0, so that must be the one
+        if device and device.interface_number != 0:
+            return None
+        return device
 
     @runs_in_hwd_thread
     def webusb_transport(self, device: 'Device'):

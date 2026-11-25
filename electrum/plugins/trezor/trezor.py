@@ -27,7 +27,7 @@ try:
     import trezorlib.transport
     from trezorlib.transport.bridge import BridgeTransport, call_bridge
     from trezorlib.transport.hid import HidTransport
-    from trezorlib.transport.webusb import WebUsbTransport
+    from trezorlib.transport.webusb import WebUsbTransport, INTERFACE as WEBUSB_INTERFACE
     from trezorlib.models import ALL_MODELS
 
     from .clientbase import TrezorClientBase, RecoveryDeviceInputMethod
@@ -244,7 +244,11 @@ class TrezorPlugin(HW_PluginBase):
         if self.is_bridge_available():
             return None
         # DEVICE_IDS lists the product key of the devices from enumerate(), not usb ids
-        return super().create_device_from_usb_enumeration(dev, product_key=TREZOR_PRODUCT_KEY)
+        device = super().create_device_from_usb_enumeration(dev, product_key=TREZOR_PRODUCT_KEY)
+        # trezorlib's WebUsbTransport always claims interface WEBUSB_INTERFACE (0), so that must be the one
+        if device and device.interface_number != WEBUSB_INTERFACE:
+            return None
+        return device
 
     @runs_in_hwd_thread
     def create_client(self, device: 'Device', handler):
