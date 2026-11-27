@@ -103,7 +103,6 @@ class HW_PluginBase(BasePlugin, ABC):
             id_=id_,
             product_key=product_key,
             usage_page=usage_page,
-            transport_ui_string='hid',
             product_name=d.get('product_string'),
             serial_number=d['serial_number'],
             transport=DeviceTransport.USB_HID,
