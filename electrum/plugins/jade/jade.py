@@ -223,9 +223,20 @@ class Jade_Client(HardwareClientBase):
         # Ensure Jade unlocked - always call hw unit at least once
         # If the hw is already unlocked, this call returns immediately/no-op
         # NOTE: uses provided http/networking which respects any user proxy
-        authenticated = False
-        while not authenticated:
-            authenticated = self._client_impl.auth_user(self._network(), http_request_fn=_http_request)
+        handler = self.get_handler()
+        # unlocking a locked Jade waits for the user to enter the PIN on it
+        waits_for_user = (handler is not None
+                          and self._client_impl.get_version_info()['JADE_STATE'] not in ('READY', 'TEMP'))
+        if waits_for_user:
+            handler.show_message(_('Please unlock your {} device').format(self.plugin.device_name),
+                                 can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in self.feature_flags)
+        try:
+            authenticated = False
+            while not authenticated:
+                authenticated = self._client_impl.auth_user(self._network(), http_request_fn=_http_request)
+        finally:
+            if waits_for_user:
+                handler.finished()
 
     def is_pairable(self):
         return True
@@ -348,9 +359,15 @@ class Jade_KeyStore(Hardware_KeyStore):
     def decrypt_message(self, sequence, message, password):
         raise UserFacingException(_('Encryption and decryption are not implemented by {}').format(self.device_name))
 
+    def _get_unlocked_client(self) -> 'Jade_Client':
+        # before an operation shows its message: unlocking shows a message of its own, and closes it when unlocked
+        client = self.get_client()
+        client.authenticate()
+        return client
+
     @runs_in_hwd_thread
     def sign_message(self, sequence, message, password, *, script_type=None):
-        client = self.get_client()
+        client = self._get_unlocked_client()
         handler = self.get_handler()
         handler.show_message(_("Please confirm signing the message with your Jade device..."),
                              can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
@@ -366,7 +383,7 @@ class Jade_KeyStore(Hardware_KeyStore):
         if tx.is_complete():
             return
 
-        client = self.get_client()
+        client = self._get_unlocked_client()
         handler.show_message(_("Preparing to sign transaction ..."),
                              can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
         try:
@@ -394,7 +411,7 @@ class Jade_KeyStore(Hardware_KeyStore):
 
     @runs_in_hwd_thread
     def show_address(self, sequence, txin_type):
-        client = self.get_client()
+        client = self._get_unlocked_client()
         handler = self.get_handler()
         handler.show_message(_("Showing address ..."),
                              can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
@@ -406,7 +423,7 @@ class Jade_KeyStore(Hardware_KeyStore):
 
     @runs_in_hwd_thread
     def register_multisig(self, name, txin_type, sorted, threshold, signers):
-        client = self.get_client()
+        client = self._get_unlocked_client()
         handler = self.get_handler()
         handler.show_message(_("Please confirm the multisig wallet details on your Jade device..."),
                              can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
@@ -417,7 +434,7 @@ class Jade_KeyStore(Hardware_KeyStore):
 
     @runs_in_hwd_thread
     def show_address_multi(self, multisig_name, paths):
-        client = self.get_client()
+        client = self._get_unlocked_client()
         handler = self.get_handler()
         handler.show_message(_("Showing address ..."),
                              can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
