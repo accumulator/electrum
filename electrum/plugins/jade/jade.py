@@ -12,7 +12,7 @@ from electrum.transaction import PartialTransaction, Transaction
 from electrum.wallet import Multisig_Wallet
 from electrum.util import UserFacingException
 from electrum.logging import get_logger
-from electrum.plugin import runs_in_hwd_thread, Device, DeviceTransport
+from electrum.plugin import runs_in_hwd_thread, Device, DeviceTransport, HardwareClientFeature
 from electrum.network import Network
 
 from electrum.hw_wallet import HW_PluginBase, HardwareClientBase, with_paired_device, DeviceNotInitialized
@@ -131,9 +131,9 @@ def _http_request(params):
 class Jade_Client(HardwareClientBase):
     """Doesn't connect when it is created: pair() connects, through the handler, when the device is
     first used."""
-    connects_without_interaction = True
+    feature_flags = HardwareClientBase.feature_flags | HardwareClientFeature.CONNECTS_WITHOUT_INTERACTION
     # jadepy can't cancel an operation the Jade waits on the user for: only the user can, on the Jade
-    host_can_cancel_device_op = False
+    feature_flags &= ~HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP
 
     @staticmethod
     def _network() -> str:
@@ -353,7 +353,7 @@ class Jade_KeyStore(Hardware_KeyStore):
         client = self.get_client()
         handler = self.get_handler()
         handler.show_message(_("Please confirm signing the message with your Jade device..."),
-                             can_cancel=client.host_can_cancel_device_op)
+                             can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
         try:
             bip32_path_prefix = self.get_derivation_prefix()
             return client.sign_message(bip32_path_prefix, sequence, message)
@@ -367,7 +367,8 @@ class Jade_KeyStore(Hardware_KeyStore):
             return
 
         client = self.get_client()
-        handler.show_message(_("Preparing to sign transaction ..."), can_cancel=client.host_can_cancel_device_op)
+        handler.show_message(_("Preparing to sign transaction ..."),
+                             can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
         try:
             wallet = self.get_wallet()
             if _is_multisig(wallet):
@@ -379,7 +380,7 @@ class Jade_KeyStore(Hardware_KeyStore):
 
             # NOTE: sign_psbt() does not use AE signatures, so sticks with default (rfc6979)
             handler.show_message(_("Please confirm the transaction details on your Jade device..."),
-                                 can_cancel=client.host_can_cancel_device_op)
+                                 can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
 
             psbt_bytes = tx.serialize_as_bytes()
             psbt_bytes = client.sign_psbt(psbt_bytes)
@@ -395,7 +396,8 @@ class Jade_KeyStore(Hardware_KeyStore):
     def show_address(self, sequence, txin_type):
         client = self.get_client()
         handler = self.get_handler()
-        handler.show_message(_("Showing address ..."), can_cancel=client.host_can_cancel_device_op)
+        handler.show_message(_("Showing address ..."),
+                             can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
         try:
             bip32_path_prefix = self.get_derivation_prefix()
             return client.show_address(bip32_path_prefix, sequence, txin_type)
@@ -407,7 +409,7 @@ class Jade_KeyStore(Hardware_KeyStore):
         client = self.get_client()
         handler = self.get_handler()
         handler.show_message(_("Please confirm the multisig wallet details on your Jade device..."),
-                             can_cancel=client.host_can_cancel_device_op)
+                             can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
         try:
             return client.register_multisig(name, txin_type, sorted, threshold, signers)
         finally:
@@ -417,7 +419,8 @@ class Jade_KeyStore(Hardware_KeyStore):
     def show_address_multi(self, multisig_name, paths):
         client = self.get_client()
         handler = self.get_handler()
-        handler.show_message(_("Showing address ..."), can_cancel=client.host_can_cancel_device_op)
+        handler.show_message(_("Showing address ..."),
+                             can_cancel=HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP in client.feature_flags)
         try:
             return client.show_address_multi(multisig_name, paths)
         finally:

@@ -30,7 +30,8 @@ from functools import partial, wraps
 from typing import TYPE_CHECKING, Sequence, Optional, Type, Iterable, Any, Callable, Tuple
 
 from electrum.plugin import (
-    BasePlugin, hook, Device, DeviceMgr, assert_runs_in_hwd_thread, runs_in_hwd_thread, DeviceTransport
+    BasePlugin, hook, Device, DeviceMgr, assert_runs_in_hwd_thread, runs_in_hwd_thread, DeviceTransport,
+    HardwareClientFeature,
 )
 from electrum.i18n import _
 from electrum.logging import get_logger
@@ -300,17 +301,8 @@ class HardwareClientBase(ABC):
     _route = (None, None)  # type: Tuple[Optional[weakref.ref[Hardware_KeyStore]], Optional[HandlerDelegate]]
     _route_lock = threading.Lock()
     _fixed_handler = None  # type: Optional[HardwareHandlerBase]
-    # Whether the client can serve several roots (passphrases) at the same time, e.g. with a session per
-    # passphrase. If not, pairing it with one root unpairs the keystores of the others.
-    concurrent_roots = False
-    # Whether connecting to the device needs no user interaction on it (e.g. no unlock or pairing confirmation).
-    # Such a client, if it doesn't connect when it is created, is connected by select_device to tell the
-    # devices apart by their soft device id.
-    connects_without_interaction = False
-    # Whether an operation on the device, e.g. one that waits for the user to confirm it on the device, can be
-    # cancelled from the host. If not, it can only be cancelled on the device, and the GUI says so when it is
-    # told (HardwareHandlerBase.show_message's can_cancel).
-    host_can_cancel_device_op = True
+    # What the client can do. A subclass adds or removes the flags it differs on.
+    feature_flags = HardwareClientFeature.HOST_CAN_CANCEL_DEVICE_OP
 
     def __init__(self, *, plugin: 'HW_PluginBase', device: 'Device'):
         assert_runs_in_hwd_thread()
@@ -540,8 +532,8 @@ class HardwareHandlerBase:
 
     def show_message(self, msg: str, on_cancel=None, *, can_cancel: bool = True) -> None:
         """Shows msg while the device does an operation, until finished(). on_cancel, if given, cancels the operation.
-        can_cancel: whether the operation can be cancelled from the host (see the client's host_can_cancel_device_op).
-        If not, the user is told that it can only be cancelled on the device."""
+        can_cancel: whether the operation can be cancelled from the host (see HardwareClientFeature's
+        HOST_CAN_CANCEL_DEVICE_OP). If not, the user is told that it can only be cancelled on the device."""
         raise NotImplementedError()
 
     def show_warning(self, msg: str, blocking: bool = False) -> None:
