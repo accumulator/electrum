@@ -132,6 +132,8 @@ class Jade_Client(HardwareClientBase):
     """Doesn't connect when it is created: pair() connects, through the handler, when the device is
     first used."""
     connects_without_interaction = True
+    # jadepy can't cancel an operation the Jade waits on the user for: only the user can, on the Jade
+    host_can_cancel_device_op = False
 
     @staticmethod
     def _network() -> str:
@@ -348,10 +350,11 @@ class Jade_KeyStore(Hardware_KeyStore):
 
     @runs_in_hwd_thread
     def sign_message(self, sequence, message, password, *, script_type=None):
+        client = self.get_client()
         handler = self.get_handler()
-        handler.show_message(_("Please confirm signing the message with your Jade device..."))
+        handler.show_message(_("Please confirm signing the message with your Jade device..."),
+                             can_cancel=client.host_can_cancel_device_op)
         try:
-            client = self.get_client()
             bip32_path_prefix = self.get_derivation_prefix()
             return client.sign_message(bip32_path_prefix, sequence, message)
         finally:
@@ -363,7 +366,8 @@ class Jade_KeyStore(Hardware_KeyStore):
         if tx.is_complete():
             return
 
-        handler.show_message(_("Preparing to sign transaction ..."))
+        client = self.get_client()
+        handler.show_message(_("Preparing to sign transaction ..."), can_cancel=client.host_can_cancel_device_op)
         try:
             wallet = self.get_wallet()
             if _is_multisig(wallet):
@@ -374,8 +378,8 @@ class Jade_KeyStore(Hardware_KeyStore):
                         _register_multisig_wallet(wallet, self, txout.address)
 
             # NOTE: sign_psbt() does not use AE signatures, so sticks with default (rfc6979)
-            handler.show_message(_("Please confirm the transaction details on your Jade device..."))
-            client = self.get_client()
+            handler.show_message(_("Please confirm the transaction details on your Jade device..."),
+                                 can_cancel=client.host_can_cancel_device_op)
 
             psbt_bytes = tx.serialize_as_bytes()
             psbt_bytes = client.sign_psbt(psbt_bytes)
@@ -389,10 +393,10 @@ class Jade_KeyStore(Hardware_KeyStore):
 
     @runs_in_hwd_thread
     def show_address(self, sequence, txin_type):
+        client = self.get_client()
         handler = self.get_handler()
-        handler.show_message(_("Showing address ..."))
+        handler.show_message(_("Showing address ..."), can_cancel=client.host_can_cancel_device_op)
         try:
-            client = self.get_client()
             bip32_path_prefix = self.get_derivation_prefix()
             return client.show_address(bip32_path_prefix, sequence, txin_type)
         finally:
@@ -400,20 +404,21 @@ class Jade_KeyStore(Hardware_KeyStore):
 
     @runs_in_hwd_thread
     def register_multisig(self, name, txin_type, sorted, threshold, signers):
+        client = self.get_client()
         handler = self.get_handler()
-        handler.show_message(_("Please confirm the multisig wallet details on your Jade device..."))
+        handler.show_message(_("Please confirm the multisig wallet details on your Jade device..."),
+                             can_cancel=client.host_can_cancel_device_op)
         try:
-            client = self.get_client()
             return client.register_multisig(name, txin_type, sorted, threshold, signers)
         finally:
             handler.finished()
 
     @runs_in_hwd_thread
     def show_address_multi(self, multisig_name, paths):
+        client = self.get_client()
         handler = self.get_handler()
-        handler.show_message(_("Showing address ..."))
+        handler.show_message(_("Showing address ..."), can_cancel=client.host_can_cancel_device_op)
         try:
-            client = self.get_client()
             return client.show_address_multi(multisig_name, paths)
         finally:
             handler.finished()
